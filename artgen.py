@@ -25,6 +25,8 @@ See --help for all options.
 import math
 import random
 import os
+import shutil
+import subprocess
 import argparse
 from datetime import datetime
 
@@ -68,6 +70,81 @@ def save_svg(content, path):
     with open(path, "w", encoding="utf-8") as f:
         f.write(content)
     print(f"  ✓ {path}")
+
+
+# ──────────────────────────────────────────────────────────────
+# PNG rasterization — auto-detects an available converter
+# (rsvg-convert → inkscape → cairosvg → chromium headless)
+# ──────────────────────────────────────────────────────────────
+
+def detect_converter():
+    """Return (name, fn) for the best available SVG→PNG converter, or None."""
+    if shutil.which("rsvg-convert"):
+        return ("rsvg-convert", _convert_rsvg)
+    if shutil.which("inkscape"):
+        return ("inkscape", _convert_inkscape)
+    try:
+        import cairosvg  # noqa: F401
+        return ("cairosvg", _convert_cairosvg)
+    except ImportError:
+        pass
+    for exe in ("chromium", "chromium-browser", "google-chrome"):
+        if shutil.which(exe):
+            return (exe, _convert_chromium)
+    return None
+
+
+def _convert_rsvg(svg_path, png_path, w, h, exe):
+    subprocess.run([exe, "-w", str(w), "-h", str(h), svg_path, "-o", png_path],
+                   check=True, capture_output=True)
+
+
+def _convert_inkscape(svg_path, png_path, w, h, exe):
+    subprocess.run([exe, svg_path, "--export-type=png",
+                    f"--export-filename={png_path}",
+                    f"--export-width={w}", f"--export-height={h}"],
+                   check=True, capture_output=True)
+
+
+def _convert_cairosvg(svg_path, png_path, w, h, exe):
+    import cairosvg
+    cairosvg.svg2png(url=svg_path, write_to=png_path,
+                     output_width=w, output_height=h)
+
+
+def _convert_chromium(svg_path, png_path, w, h, exe):
+    """Render via headless Chromium. Needs the real HOME for snap confinement."""
+    env = os.environ.copy()
+    # snap Chromium needs HOME pointing at the real user home, not a sandbox
+    if "SNAP" in env or "SNAP_NAME" in env:
+        env["HOME"] = "/home/" + os.environ.get("USER", "emre")
+    file_url = "file://" + os.path.abspath(svg_path)
+    subprocess.run(
+        [exe, "--headless=new", "--no-sandbox", "--disable-gpu",
+         "--hide-scrollbars", "--force-device-scale-factor=1",
+         f"--screenshot={png_path}", f"--window-size={w},{h}",
+         "--virtual-time-budget=500", file_url],
+        env=env, check=True, capture_output=True,
+    )
+
+
+def render_png(svg_path, png_path, w, h, converter=None):
+    """Convert one SVG to PNG. Returns True on success."""
+    if converter is None:
+        converter = detect_converter()
+    if converter is None:
+        print("  ✗ No SVG→PNG converter found. Install one of:")
+        print("      rsvg-convert (librsvg2-bin / librsvg)  — recommended")
+        print("      inkscape  |  cairosvg (pip)  |  chromium")
+        return False
+    name, fn = converter
+    try:
+        fn(svg_path, png_path, w, h, name)
+        print(f"  🖼  {png_path}")
+        return True
+    except subprocess.CalledProcessError as e:
+        print(f"  ✗ PNG conversion failed ({name}): {e.stderr.decode()[:200]}")
+        return False
 
 
 def slugify(name):
@@ -321,11 +398,18 @@ DEFAULT_GALLERY_TECHNIQUES = ["truchet", "flowfield", "landscape"]
 # Orchestration
 # ──────────────────────────────────────────────────────────────
 
-def generate_gallery(techniques, seed, outdir, w, h):
+def generate_gallery(techniques, seed, outdir, w, h, png=False):
     """Render a curated gallery: each technique's presets at the given size."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     galdir = os.path.join(outdir, f"gallery_{timestamp}")
     os.makedirs(galdir, exist_ok=True)
+
+    converter = detect_converter() if png else None
+    if png and converter is None:
+        print("  ⚠  --png requested but no SVG→PNG converter found; skipping PNG.")
+        png = False
+    elif png:
+        print(f"  PNG converter: {converter[0]}\n")
 
     rendered = []
     for tech in techniques:
@@ -337,6 +421,9 @@ def generate_gallery(techniques, seed, outdir, w, h):
             fname = f"{tech}_{i + 1}_{slugify(preset['name'])}.svg"
             path = os.path.join(galdir, fname)
             save_svg(svg, path)
+            if png:
+                png_fname = fname.replace(".svg", ".png")
+                render_png(path, os.path.join(galdir, png_fname), w, h, converter)
             rendered.append((tech, preset["name"], fname, os.path.getsize(path)))
 
     _write_gallery_index(galdir, rendered, seed, w, h)
@@ -345,17 +432,27 @@ def generate_gallery(techniques, seed, outdir, w, h):
     return galdir
 
 
-def generate_collection(seed, outdir, w, h):
+def generate_collection(seed, outdir, w, h, png=False):
     """Render one piece per technique at the given size."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     coldir = os.path.join(outdir, f"collection_{timestamp}")
     os.makedirs(coldir, exist_ok=True)
 
+    converter = detect_converter() if png else None
+    if png and converter is None:
+        print("  ⚠  --png requested but no SVG→PNG converter found; skipping PNG.")
+        png = False
+    elif png:
+        print(f"  PNG converter: {converter[0]}\n")
+
     for key, (display_name, func) in TECHNIQUES.items():
         sub_seed = hash((seed, key)) % 999999
         print(f"  ▸ {display_name} ...")
         svg = func(w, h, seed=sub_seed)
-        save_svg(svg, os.path.join(coldir, f"{key}.svg"))
+        path = os.path.join(coldir, f"{key}.svg")
+        save_svg(svg, path)
+        if png:
+            render_png(path, path.replace(".svg", ".png"), w, h, converter)
 
     print(f"\n✅ {len(TECHNIQUES)} pieces in: {coldir}/")
 
@@ -429,9 +526,9 @@ def main():
         description="Procedural art generator (SVG, no dependencies).",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="Examples:\n"
-               "  python artgen.py --wallpaper --gallery        # 2K curated gallery\n"
-               "  python artgen.py --res 4k --seed 7            # 4K random collection\n"
-               "  python artgen.py --res 2k --gallery --seed 42 # reproducible 2K gallery\n",
+               "  python artgen.py --wallpaper --gallery --png    # 2K gallery + PNG wallpapers\n"
+               "  python artgen.py --res 4k --png --seed 7        # 4K collection with PNGs\n"
+               "  python artgen.py --gallery --seed 42            # reproducible SVG gallery\n",
     )
     parser.add_argument("--seed", type=int, default=None, help="random seed (reproducible output)")
     parser.add_argument("--gallery", action="store_true", help="render curated preset gallery")
@@ -441,6 +538,8 @@ def main():
                         help=f"output resolution ({', '.join(res_choices)}); default: preview")
     parser.add_argument("--wallpaper", action="store_true", help="shortcut for --res 2k (2560x1440)")
     parser.add_argument("--out", default="output", help="output directory (default: output)")
+    parser.add_argument("--png", action="store_true",
+                        help="also export PNG (auto-detects rsvg-convert/inkscape/chromium)")
     args = parser.parse_args()
 
     # Resolve resolution
@@ -459,9 +558,9 @@ def main():
     print(f"   Output: {args.out}/\n")
 
     if args.gallery:
-        generate_gallery(DEFAULT_GALLERY_TECHNIQUES, seed, args.out, w, h)
+        generate_gallery(DEFAULT_GALLERY_TECHNIQUES, seed, args.out, w, h, png=args.png)
     else:
-        generate_collection(seed, args.out, w, h)
+        generate_collection(seed, args.out, w, h, png=args.png)
 
 
 if __name__ == "__main__":

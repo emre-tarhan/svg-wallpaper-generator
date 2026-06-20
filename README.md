@@ -24,15 +24,15 @@ A dependency-free procedural art generator that produces **scalable vector wallp
 ## Quick start
 
 ```bash
-# Generate a curated wallpaper gallery at 2K (2560×1440)
+# Generate a curated wallpaper gallery at 2K (2560×1440), with PNG export
+python artgen.py --wallpaper --gallery --png
+
+# SVG only (no PNG conversion)
 python artgen.py --wallpaper --gallery
 
-# Generate at 4K
-python artgen.py --res 4k --gallery
-
 # Open the gallery in your browser
-open output/gallery_*/index.html      # macOS
-xdg-open output/gallery_*/index.html  # Linux
+xdg-open output/gallery_*/index.html   # Linux
+open output/gallery_*/index.html       # macOS
 ```
 
 ## Usage
@@ -46,23 +46,24 @@ Options:
   --all             Render one piece per technique (collection)
   --res RES         Output resolution: preview, square, 1080p, 2k, 4k
   --wallpaper       Shortcut for --res 2k (2560×1440)
+  --png             Also export PNG alongside SVG (auto-detects converter)
   --out DIR         Output directory (default: output)
 ```
 
 ### Examples
 
 ```bash
-# Reproducible 2K gallery with a known seed
-python artgen.py --wallpaper --gallery --seed 42
+# 2K wallpapers as PNG — ready to use on your desktop
+python artgen.py --wallpaper --gallery --png
 
-# Quick preview (fast, small files)
+# Reproducible run with a known seed
+python artgen.py --wallpaper --gallery --png --seed 42
+
+# 4K PNG collection of all four techniques
+python artgen.py --res 4k --all --png
+
+# Quick SVG-only preview (no PNG conversion)
 python artgen.py --gallery
-
-# Full HD collection of all four techniques
-python artgen.py --res 1080p --all
-
-# 4K wallpapers with a specific seed
-python artgen.py --res 4k --gallery --seed 7
 ```
 
 ## Techniques
@@ -81,7 +82,28 @@ A single radial "wedge" of shapes (circles, ellipses, lines, triangles) is desig
 
 ## How resolution scaling works
 
-All techniques scale their internal parameters (stroke widths, particle counts, element sizes, tile sizes) proportionally to the output dimensions. This means a flow field looks just as dense and detailed at 4K as it does at preview size — the generator compensates automatically. The output is vector SVG, so even at 4K the file is resolution-independent (it renders crisply at any display size).
+All techniques scale their internal parameters (stroke widths, particle counts, element sizes, tile sizes) proportionally to the output dimensions. This means a flow field looks just as dense and detailed at 4K as it does at preview size — the generator compensates automatically.
+
+The output is vector SVG, which is resolution-independent (it renders crisply at any zoom). **For actual wallpaper use, export PNG** with the `--png` flag — most operating systems don't support SVG wallpapers directly. The PNG exporter rasterizes at the exact resolution you requested (e.g. `--wallpaper` → 2560×1440 PNG), so the pixel density is correct for your display.
+
+## PNG export
+
+Add `--png` to also export PNG files alongside SVG:
+
+```bash
+python artgen.py --wallpaper --gallery --png
+```
+
+The PNG exporter **auto-detects** the best available converter on your system, in this order:
+
+| Converter | Install | Notes |
+|-----------|---------|-------|
+| `rsvg-convert` | `librsvg2-bin` (Debian/Ubuntu) / `librsvg` (Homebrew) | Fastest, recommended |
+| `inkscape` | [inkscape.org](https://inkscape.org) | Heavy but reliable |
+| `cairosvg` | `pip install cairosvg` | Pure-Python option |
+| `chromium` | system browser | Slowest, but usually already installed |
+
+If none is found, the script prints a helpful message and falls back to SVG-only output.
 
 ## Output
 
@@ -103,12 +125,26 @@ SVG files can be:
 - Converted to PNG/JPG with any image viewer or `rsvg-convert` / `inkscape`
 - Scaled to any size without quality loss
 
-## Using SVGs as wallpapers
+## Using wallpapers
 
-- **macOS:** SVG wallpapers are supported natively in recent versions
-- **Windows:** Use a tool like *Wallpaper Engine*, or convert to PNG first
-- **Linux (GNOME):** `gsettings set org.gnome.desktop.background picture-uri "file:///path/to/image.svg"`
-- **Convert to PNG:** `rsvg-convert -w 2560 input.svg -o output.png`
+The easiest path: generate PNGs directly with `--png`:
+
+```bash
+python artgen.py --wallpaper --gallery --png
+```
+
+Then use the PNG files as desktop backgrounds:
+
+- **macOS:** System Settings → Desktop → drag the PNG in (or right-click → Set Desktop Picture)
+- **Windows:** Settings → Personalization → Background → Browse → select the PNG
+- **Linux (GNOME):** `gsettings set org.gnome.desktop.background picture-uri "file:///path/to/wallpaper.png"`
+
+If you only have SVG and want to convert a single file:
+
+```bash
+rsvg-convert -w 2560 input.svg -o wallpaper.png      # fast
+chromium --headless --screenshot=out.png --window-size=2560,1440 file://input.svg
+```
 
 ## Contributing
 
