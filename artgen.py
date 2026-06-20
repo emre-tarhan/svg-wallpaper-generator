@@ -113,19 +113,63 @@ def _convert_cairosvg(svg_path, png_path, w, h, exe):
 
 
 def _convert_chromium(svg_path, png_path, w, h, exe):
-    """Render via headless Chromium. Needs the real HOME for snap confinement."""
+    """Render via headless Chromium.
+
+    Snap-confined Chromium (detected via /snap/ in the binary path) can only
+    read/write inside the real user home (/home/<USER>), not arbitrary paths.
+    If either the input SVG or output PNG is outside that directory, we stage
+    the files inside it and move the result afterwards.
+    """
     env = os.environ.copy()
-    # snap Chromium needs HOME pointing at the real user home, not a sandbox
-    if "SNAP" in env or "SNAP_NAME" in env:
-        env["HOME"] = "/home/" + os.environ.get("USER", "emre")
-    file_url = "file://" + os.path.abspath(svg_path)
+
+    # Detect snap chromium by binary path, not env vars (SNAP_* aren't set
+    # in the parent process, only inside the snap itself)
+    exe_resolved = shutil.which(exe) or exe
+    is_snap = "/snap/" in exe_resolved
+
+    if is_snap:
+        real_home = "/home/" + env.get("USER", "emre")
+        env["HOME"] = real_home
+    else:
+        real_home = env.get("HOME", os.path.expanduser("~"))
+
+    abs_svg = os.path.abspath(svg_path)
+    abs_png = os.path.abspath(png_path)
+
+    # Stage SVG inside real_home if snap can't reach it
+    staged_svg = None
+    if not abs_svg.startswith(real_home):
+        staged_svg = os.path.join(real_home, "artgen_staging.svg")
+        shutil.copy2(abs_svg, staged_svg)
+        render_svg = staged_svg
+    else:
+        render_svg = abs_svg
+
+    # Stage PNG target inside real_home if snap can't reach it
+    staged_png = None
+    if not abs_png.startswith(real_home):
+        staged_png = os.path.join(real_home, "artgen_staging.png")
+        screenshot_target = staged_png
+    else:
+        screenshot_target = abs_png
+
+    file_url = "file://" + render_svg
     subprocess.run(
-        [exe, "--headless=new", "--no-sandbox", "--disable-gpu",
+        [exe, "--headless", "--no-sandbox", "--disable-gpu",
          "--hide-scrollbars", "--force-device-scale-factor=1",
-         f"--screenshot={png_path}", f"--window-size={w},{h}",
+         f"--screenshot={screenshot_target}", f"--window-size={w},{h}",
          "--virtual-time-budget=500", file_url],
         env=env, check=True, capture_output=True,
     )
+
+    # Move staged PNG to the real target
+    if staged_png and os.path.exists(staged_png):
+        os.makedirs(os.path.dirname(abs_png) or ".", exist_ok=True)
+        shutil.move(staged_png, abs_png)
+
+    # Clean up staged SVG
+    if staged_svg and os.path.exists(staged_svg):
+        os.remove(staged_svg)
 
 
 def render_png(svg_path, png_path, w, h, converter=None):
@@ -140,11 +184,18 @@ def render_png(svg_path, png_path, w, h, converter=None):
     name, fn = converter
     try:
         fn(svg_path, png_path, w, h, name)
-        print(f"  🖼  {png_path}")
-        return True
     except subprocess.CalledProcessError as e:
         print(f"  ✗ PNG conversion failed ({name}): {e.stderr.decode()[:200]}")
         return False
+    # Verify the file was actually created (snap chromium can silently drop writes)
+    if not os.path.exists(png_path):
+        print(f"  ✗ PNG conversion reported success but file is missing: {png_path}")
+        if name in ("chromium", "chromium-browser", "google-chrome"):
+            print("      This is a known snap Chromium limitation — "
+                  "try writing to a directory under your home folder.")
+        return False
+    print(f"  🖼  {png_path}")
+    return True
 
 
 def slugify(name):

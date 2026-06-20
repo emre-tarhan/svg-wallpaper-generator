@@ -1,30 +1,63 @@
 # 🎨 svg-wallpaper-generator
 
-A dependency-free procedural art generator that produces **scalable vector wallpapers** in SVG format. Four generative techniques, multiple curated palettes, and resolution presets from preview all the way to 4K — all from a single Python script with **zero external dependencies**.
+<p align="center">
+  <img src="examples/flowfield_2_deep_sea.png" width="700" alt="Flow Field — Deep Sea">
+</p>
 
-![Truchet Mosaic](examples/truchet.svg)
-![Flow Field](examples/flowfield.svg)
-![Procedural Landscape](examples/landscape.svg)
+A dependency-free procedural art generator that produces **scalable vector wallpapers** in SVG and **raster PNG** format. Four generative techniques, curated color palettes, and resolution presets from preview all the way to 4K — all from a single Python script with **zero external dependencies**.
+
+```bash
+python artgen.py --wallpaper --gallery --png
+```
+
+---
+
+## Gallery
+
+All examples below were generated with `--seed 42`. Different seeds produce completely different artwork.
+
+### 🌀 Truchet Mosaic
+
+Geometric tiles with randomized arc orientations forming flowing curves and loops.
+
+| | | |
+|:---:|:---:|:---:|
+| ![Navy & Gold](examples/truchet_1_navy_ve_gold.png) | ![Graphite Minimal](examples/truchet_2_graphite_minimal.png) | ![Turquoise Flow](examples/truchet_3_turquoise_flow.png) |
+| *Navy & Gold* | *Graphite Minimal* | *Turquoise Flow* |
+
+### 🌊 Flow Field
+
+Thousands of particles drifting through a trigonometric noise field — organic, liquid-looking texture.
+
+| | | |
+|:---:|:---:|:---:|
+| ![Sunrise](examples/flowfield_1_sunrise.png) | ![Deep Sea](examples/flowfield_2_deep_sea.png) | ![Purple Mist](examples/flowfield_3_purple_mist.png) |
+| *Sunrise* | *Deep Sea* | *Purple Mist* |
+
+### 🏔️ Procedural Landscape
+
+Fractal midpoint-displacement mountains with gradient sunset skies.
+
+| | | |
+|:---:|:---:|:---:|
+| ![Crimson Dusk](examples/landscape_1_crimson_dusk.png) | ![Polar Night](examples/landscape_2_polar_night.png) | ![Desert Mirage](examples/landscape_3_desert_mirage.png) |
+| *Crimson Dusk* | *Polar Night* | *Desert Mirage* |
+
+---
 
 ## Features
 
 - **Zero dependencies** — runs on any Python 3.8+ with only the standard library
-- **True 2K / 4K output** — vector SVG stays sharp at any resolution, no pixelation
-- **Four generative techniques:**
-  | Technique | Description |
-  |-----------|-------------|
-  | 🌀 **Truchet Mosaic** | Geometric tiles with randomized arc orientations forming flowing patterns |
-  | 🌊 **Flow Field** | Particle streams drifting through a trigonometric noise field |
-  | 🏔️ **Procedural Landscape** | Fractal midpoint-displacement mountains with gradient sunset skies |
-  | 🔆 **Mandala** | Radial-symmetry decorative patterns with rotating wedges |
-- **Curated presets** — hand-tuned color palettes and parameters for each technique
-- **Reproducible** — fixed seeds produce identical output every time
-- **Gallery mode** — generates a browsable HTML index alongside the SVGs
+- **PNG export** — `--png` flag rasterizes SVGs to actual desktop wallpapers (auto-detects `rsvg-convert`, `inkscape`, `cairosvg`, or `chromium`)
+- **True 2K / 4K output** — vector SVG stays sharp at any resolution; PNG rasterizes at the exact pixel dimensions you request
+- **Reproducible** — fixed seeds produce identical output every time (like Minecraft seeds)
+- **Curated presets** — hand-tuned color palettes for each technique
+- **Gallery mode** — generates a browsable HTML index alongside the images
 
 ## Quick start
 
 ```bash
-# Generate a curated wallpaper gallery at 2K (2560×1440), with PNG export
+# 2K wallpapers as PNG — ready to set as desktop background
 python artgen.py --wallpaper --gallery --png
 
 # SVG only (no PNG conversion)
@@ -66,96 +99,77 @@ python artgen.py --res 4k --all --png
 python artgen.py --gallery
 ```
 
-## Techniques
+## How seeds work
 
-### 🌀 Truchet Mosaic
-Each grid cell contains two quarter-arcs in one of two orientations. When tiles are placed randomly, neighboring arcs join into continuous flowing curves, loops, and tunnels. By varying tile size, stroke weight, and accent ratio, you get everything from subtle Islamic-geometric mosaics to bold minimalist compositions.
+The `--seed` parameter works exactly like a Minecraft seed: the same number always produces the same artwork, pixel-for-pixel. This lets you:
 
-### 🌊 Flow Field
-Thousands of particles are dropped onto a canvas and traced through a vector field built from layered sine/cosine functions. Where the field converges, trails bunch into dense streams; where it diverges, they fan out into mist. The result is organic, liquid-looking texture reminiscent of wind maps or ink in water.
+- **Reproduce** a piece you liked — just remember the seed number
+- **Share** a cool result — send someone the seed and they get the identical image
+- **Explore** — try different seeds to discover new compositions
 
-### 🏔️ Procedural Landscape
-Terrain is generated using the classic **midpoint displacement** algorithm: start with a line segment, repeatedly displace each midpoint by a random amount scaled down each iteration. Multiple layers are stacked from back to front with increasing darkness, producing atmospheric depth. A multi-stop gradient sky and a glowing sun complete the scene.
+Each technique gets an independent sub-seed derived from the main seed, so they don't interfere with each other.
 
-### 🔆 Mandala
-A single radial "wedge" of shapes (circles, ellipses, lines, triangles) is designed and then rotated *N* times around the center, where *N* is the symmetry order (6, 8, 10, 12, or 16). Each ring uses a hue-shifted color, creating harmonious concentric patterns.
+## Resolution presets
 
-## How resolution scaling works
+| Preset | Dimensions | Use case |
+|--------|-----------|----------|
+| `preview` | 800×600 | Fast iteration, README examples |
+| `square` | 1000×1000 | Social media / Instagram |
+| `1080p` | 1920×1080 | Full HD wallpaper |
+| `2k` | 2560×1440 | QHD wallpaper (`--wallpaper` shortcut) |
+| `4k` | 3840×2160 | 4K UHD wallpaper |
 
-All techniques scale their internal parameters (stroke widths, particle counts, element sizes, tile sizes) proportionally to the output dimensions. This means a flow field looks just as dense and detailed at 4K as it does at preview size — the generator compensates automatically.
-
-The output is vector SVG, which is resolution-independent (it renders crisply at any zoom). **For actual wallpaper use, export PNG** with the `--png` flag — most operating systems don't support SVG wallpapers directly. The PNG exporter rasterizes at the exact resolution you requested (e.g. `--wallpaper` → 2560×1440 PNG), so the pixel density is correct for your display.
+All techniques scale their internal parameters (stroke widths, particle counts, element sizes) proportionally — a flow field looks just as dense at 4K as it does at preview size.
 
 ## PNG export
 
-Add `--png` to also export PNG files alongside SVG:
+Most operating systems don't support SVG wallpapers directly. Add `--png` to rasterize:
 
 ```bash
 python artgen.py --wallpaper --gallery --png
 ```
 
-The PNG exporter **auto-detects** the best available converter on your system, in this order:
+The exporter **auto-detects** the best available converter:
 
 | Converter | Install | Notes |
 |-----------|---------|-------|
 | `rsvg-convert` | `librsvg2-bin` (Debian/Ubuntu) / `librsvg` (Homebrew) | Fastest, recommended |
-| `inkscape` | [inkscape.org](https://inkscape.org) | Heavy but reliable |
+| `inkscape` | [inkscape.org](https://inkscape.org) | Reliable but heavy |
 | `cairosvg` | `pip install cairosvg` | Pure-Python option |
-| `chromium` | system browser | Slowest, but usually already installed |
+| `chromium` | system browser | Slowest, but usually pre-installed |
 
 If none is found, the script prints a helpful message and falls back to SVG-only output.
 
-## Output
+## Techniques
 
-Each run creates a timestamped directory under `output/`:
+### 🌀 Truchet Mosaic
+Each grid cell contains two quarter-arcs in one of two orientations. When tiles are placed randomly, neighboring arcs join into continuous flowing curves, loops, and tunnels.
 
-```
-output/
-└── gallery_20260101_120000/
-    ├── index.html                    # Browsable gallery
-    ├── truchet_1_navy_ve_gold.svg
-    ├── truchet_2_graphite_minimal.svg
-    ├── flowfield_1_sunrise.svg
-    ├── landscape_1_crimson_dusk.svg
-    └── ...
-```
+### 🌊 Flow Field
+Particles are dropped onto a canvas and traced through a vector field built from layered sine/cosine functions. Where the field converges, trails bunch into dense streams; where it diverges, they fan out into mist.
 
-SVG files can be:
-- Set directly as desktop wallpapers (macOS/Windows/Linux support SVG)
-- Converted to PNG/JPG with any image viewer or `rsvg-convert` / `inkscape`
-- Scaled to any size without quality loss
+### 🏔️ Procedural Landscape
+Terrain is generated using the classic **midpoint displacement** algorithm: start with a line segment, repeatedly displace each midpoint by a random amount scaled down each iteration. Multiple layers create atmospheric depth.
+
+### 🔆 Mandala
+A single radial "wedge" of shapes is designed and then rotated *N* times around the center, where *N* is the symmetry order (6, 8, 10, 12, or 16).
 
 ## Using wallpapers
 
-The easiest path: generate PNGs directly with `--png`:
-
 ```bash
+# Generate PNGs ready for your desktop
 python artgen.py --wallpaper --gallery --png
 ```
 
 Then use the PNG files as desktop backgrounds:
 
-- **macOS:** System Settings → Desktop → drag the PNG in (or right-click → Set Desktop Picture)
-- **Windows:** Settings → Personalization → Background → Browse → select the PNG
+- **macOS:** System Settings → Desktop → drag the PNG in
+- **Windows:** Settings → Personalization → Background → Browse
 - **Linux (GNOME):** `gsettings set org.gnome.desktop.background picture-uri "file:///path/to/wallpaper.png"`
-
-If you only have SVG and want to convert a single file:
-
-```bash
-rsvg-convert -w 2560 input.svg -o wallpaper.png      # fast
-chromium --headless --screenshot=out.png --window-size=2560,1440 file://input.svg
-```
 
 ## Contributing
 
-Contributions are welcome! Ideas for new techniques or presets:
-
-- Voronoi cell mosaics
-- L-system fractals
-- Wave interference patterns
-- New curated color palettes
-
-Please open an issue to discuss new features before submitting a pull request.
+Ideas for new techniques or presets: Voronoi cell mosaics, L-system fractals, wave interference patterns, new color palettes. Please open an issue to discuss before submitting a pull request.
 
 ## License
 
