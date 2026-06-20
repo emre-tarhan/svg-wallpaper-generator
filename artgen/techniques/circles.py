@@ -1,76 +1,95 @@
-"""Circle packing — tangent circles filling space without overlap."""
+"""Bokeh field — soft, atmospheric circles with position-based color.
+
+Instead of random colors per circle, the hue shifts gradually across the
+canvas, creating a cohesive color flow. Circles have layered fills for a
+soft bokeh/blur effect — like distant lights through frosted glass.
+Designed to work as a calm, non-distracting wallpaper.
+"""
 
 from __future__ import annotations
 
-import math
-
 from ..base import Technique
-from ..core import hsl
+from ..core import hsl, svg_gradient
 from ..registry import register
 
 
 @register
 class CirclePacking(Technique):
     slug = "circles"
-    name = "Circle Packing"
-    description = "Non-overlapping circles of decreasing size filling the canvas."
+    name = "Bokeh Field"
+    description = "Soft glowing circles with position-based color gradient — calm bokeh wallpaper."
 
     @classmethod
     def default_params(cls):
-        return dict(hue_base=15, sat_range=(60, 85), light_range=(45, 70),
-                    min_radius=8, max_radius=80, fill_ratio=0.85)
+        return dict(hue_start=20, hue_span=40, sat=65,
+                    min_radius=12, max_radius=90, gap=4, gradient_bg=True)
 
     @property
     def background(self):
-        return hsl(self.p("hue_base"), 15, 10)
+        if self.p("gradient_bg"):
+            return None
+        return hsl(self.p("hue_start"), 20, 8)
 
     def generate(self):
         rng = self.rng
-        hue = self.p("hue_base")
-        s_lo, s_hi = self.p("sat_range")
-        l_lo, l_hi = self.p("light_range")
+        hue_start = self.p("hue_start")
+        hue_span = self.p("hue_span")
+        sat = self.p("sat")
         min_r = self.p("min_radius") * self.scale
         max_r = self.p("max_radius") * self.scale
-        fill_ratio = self.p("fill_ratio")
+        gap = self.p("gap")
 
-        margin = max_r
-        placed = []  # (cx, cy, r)
-        # Try sizes from large to small; large circles first, then fill gaps.
-        # Generate a queue of target radii with decreasing sizes.
-        n_sizes = 40
+        parts = []
+
+        # Gradient background
+        if self.p("gradient_bg"):
+            parts.append(svg_gradient("bg", [
+                (0.0, hsl(hue_start, 25, 5)),
+                (0.5, hsl((hue_start + hue_span * 0.5) % 360, 30, 8)),
+                (1.0, hsl((hue_start + hue_span) % 360, 25, 5)),
+            ], x1="0", x2="1", y1="0", y2="1"))
+            parts.append(f'<rect width="{self.w}" height="{self.h}" fill="url(#bg)"/>')
+
+        # Pack circles from large to small
+        placed = []
+        n_sizes = 30
         for size_step in range(n_sizes):
             t = size_step / n_sizes
-            r = max_r * (1 - t * 0.85)  # gradually smaller
-            r = max(r, min_r)
-            attempts = int(150 * (1 + t * 2))  # more attempts for smaller circles
+            r = max(max_r * (1 - t * 0.88), min_r)
+            attempts = int(120 * (1 + t * 3))
             for _ in range(attempts):
-                cx = rng.uniform(margin, self.w - margin)
-                cy = rng.uniform(margin, self.h - margin)
-                # Check overlap
+                cx = rng.uniform(r, self.w - r)
+                cy = rng.uniform(r, self.h - r)
                 ok = True
                 for px, py, pr in placed:
                     dx, dy = cx - px, cy - py
                     dist_sq = dx * dx + dy * dy
-                    min_dist = r + pr + 2  # 2px gap
+                    min_dist = r + pr + gap
                     if dist_sq < min_dist * min_dist:
                         ok = False
                         break
                 if ok:
-                    # Check bounds
-                    if cx - r < 0 or cx + r > self.w or cy - r < 0 or cy + r > self.h:
-                        ok = False
-                if ok:
                     placed.append((cx, cy, r))
                     break
 
-        # Render
-        parts = []
+        # Render circles with position-based hue (flows diagonally across canvas)
         for cx, cy, r in placed:
-            h = (hue + rng.randint(-20, 40)) % 360
-            s = rng.randint(s_lo, s_hi)
-            l = rng.randint(l_lo, l_hi)
-            if rng.random() < fill_ratio:
-                parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{hsl(h, s, l)}"/>')
-            else:
-                parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="none" stroke="{hsl(h, s, l)}" stroke-width="{2 * self.scale:.1f}"/>')
+            pos_t = (cx / self.w * 0.6 + cy / self.h * 0.4)
+            hue = (hue_start + pos_t * hue_span) % 360
+            light = 50 + (r / max_r) * 20
+
+            base_color = hsl(hue, sat, light)
+            highlight = hsl(hue, sat * 0.5, min(88, light + 28))
+            opacity = rng.uniform(0.40, 0.70)
+
+            # Layered fill: base circle + inner highlight = soft bokeh glow
+            parts.append(
+                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" '
+                f'fill="{base_color}" opacity="{opacity:.2f}"/>'
+            )
+            parts.append(
+                f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r * 0.65:.1f}" '
+                f'fill="{highlight}" opacity="{opacity * 0.35:.2f}"/>'
+            )
+
         return "".join(parts)
